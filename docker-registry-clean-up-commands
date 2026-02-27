@@ -1,0 +1,46 @@
+docker run -d   --name registry-new   --network registry-net-qa   -p 5000:5000   -v 49ee1568482730c141848cb7094813c959a6d351d319b80f58bb299875fafd8e:/var/lib/registry   -v /opt/registry/config.yml:/etc/docker/registry/config.yml   --restart=always   registry:2
+
+
+###############cat /opt/registry/config.yml
+version: 0.1
+log:
+  fields:
+    service: registry
+
+storage:
+  delete:
+    enabled: true
+  cache:
+    blobdescriptor: inmemory
+  filesystem:
+    rootdirectory: /var/lib/registry
+
+http:
+  addr: :5000
+  headers:
+    Access-Control-Allow-Origin: ["http://XX.XX.XX.XX:8080"]
+    Access-Control-Allow-Methods: ["HEAD", "GET", "OPTIONS", "DELETE"]
+    Access-Control-Allow-Headers: ["Authorization", "Accept", "Cache-Control"]
+    Access-Control-Expose-Headers: ["Docker-Content-Digest"]
+    Access-Control-Allow-Credentials: [true]
+    X-Content-Type-Options: [nosniff]
+
+health:
+  storagedriver:
+    enabled: true
+    interval: 10s
+    threshold: 3
+    
+    
+ ----------------------------------------------------------------------------------------------------
+
+
+docker run -d   --name registry-ui   --network registry-net-qa   -p 8080:80   -e REGISTRY_URL=http://XX.XX.XX.XX:5000   -e DELETE_IMAGES=true   joxit/docker-registry-ui:latest
+
+
+
+ 
+###garbage collector run
+
+
+docker run --rm   -v 49ee1568482730c141848cb7094813c959a6d351d319b80f58bb299875fafd8e:/var/lib/registry   -v  /opt/registry/config.yml:/etc/docker/registry/config.yml   registry:2   garbage-collect /etc/docker/registry/config.yml
