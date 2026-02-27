@@ -1,0 +1,62 @@
+#!/bin/bash
+
+set -euo pipefail
+
+REGISTRY_CONTAINER="registry"
+CONFIG_PATH="/opt/registry/config.yml"
+DATA_PATH="/opt/registry/data"
+LOG_FILE="/var/log/registry-gc.log"
+TIMEOUT=60
+
+echo "[$(date)] Starting registry GC process..." | tee -a $LOG_FILE
+
+# Check if container exists
+if ! docker ps -a --format '{{.Names}}' | grep -q "^${REGISTRY_CONTAINER}$"; then
+  echo "Registry container not found!" | tee -a $LOG_FILE
+  exit 1
+fi
+
+# Stop registry gracefully
+echo "Stopping registry container..."
+docker stop -t 30 $REGISTRY_CONTAINER >> $LOG_FILE 2>&1
+
+# Wait until container fully stops
+echo "Waiting for registry to fully stop..."
+SECONDS_WAITED=0
+while docker ps --format '{{.Names}}' | grep -q "^${REGISTRY_CONTAINER}$"; do
+  sleep 2
+  SECONDS_WAITED=$((SECONDS_WAITED+2))
+  
+  if [ $SECONDS_WAITED -ge $TIMEOUT ]; then
+    echo "Registry did not stop within $TIMEOUT seconds!" | tee -a $LOG_FILE
+    exit 1
+  fi
+done
+
+echo "Registry fully stopped."
+
+# Run garbage collection
+echo "Running garbage collection..."
+docker run --rm \
+  -v ${DATA_PATH}:/var/lib/registry \
+  -v ${CONFIG_PATH}:/etc/docker/registry/config.yml \
+  registry:2 \
+  garbage-collect /etc/docker/registry/config.yml \
+  >> $LOG_FILE 2>&1
+
+echo "Garbage collection completed."
+
+# Start registry again
+echo "Starting registry..."
+docker start $REGISTRY_CONTAINER >> $LOG_FILE 2>&1
+
+# Verify registry started
+sleep 5
+if docker ps --format '{{.Names}}' | grep -q "^${REGISTRY_CONTAINER}$"; then
+  echo "Registry started successfully."
+else
+  echo "Registry failed to start! Check immediately!" | tee -a $LOG_FILE
+  exit 1
+fi
+
+echo "[$(date)] Registry GC process completed successfully." | tee -a $LOG_FILE
